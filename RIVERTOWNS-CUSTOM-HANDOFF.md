@@ -1,10 +1,10 @@
-# RivertownsCustom: complete project handoff
+# Rivertowns Custom: complete project handoff
 
 Use this document as persistent context for a new Codex or ChatGPT account. The repository and live code are the source of truth when this document and older notes disagree.
 
 ## Owner intent and business
 
-- Business name: **RivertownsCustom**.
+- Business name: **Rivertowns Custom** / **Rivertowns Custom Creations**.
 - Public website: **https://rivertownscustom.com**.
 - Contact and internal order email: **rivertownscustom@gmail.com**.
 - Location: **Hastings-on-Hudson, New York**.

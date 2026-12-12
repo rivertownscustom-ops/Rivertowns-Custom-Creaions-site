@@ -233,7 +233,7 @@ function buildCustomerMessage(orders: OrderRow[]) {
   const hasAnyNotes = orders.some((order) => Boolean(order.notes));
   const hasAnyImage = orders.some((order) => Boolean(order.image_public_url));
   const lines = [
-    `Hi ${firstOrder.customer_name}, thanks so much for your RivertownsCustom order! We received your payment and your order is confirmed.`,
+    `Hi ${firstOrder.customer_name}, thanks so much for your Rivertowns Custom Creations order! We received your payment and your order is confirmed.`,
     "",
     "Order summary:",
   ];
@@ -319,7 +319,7 @@ async function enqueueOrders(orders: OrderRow[], metadata: Record<string, unknow
         ),
         payment_status: firstOrder.payment_status,
         placed_at: firstOrder.created_at,
-        internal_subject: `New RivertownsCustom order - ${firstOrder.customer_name}`,
+        internal_subject: `New Rivertowns Custom Creations order - ${firstOrder.customer_name}`,
         internal_message: buildInternalMessage(sessionId, grouped),
         customer_message: buildCustomerMessage(grouped),
         delivery_target: deliveryTarget,
@@ -515,7 +515,7 @@ async function attemptQueuedDeliveries() {
       if (customerEmail) {
         await sendPlainTextEmail(
           customerEmail,
-          "Your RivertownsCustom order is confirmed",
+          "Your Rivertowns Custom order is confirmed",
           row.customer_message,
         );
       }
