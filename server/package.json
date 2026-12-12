@@ -1,7 +1,7 @@
 {
   "name": "server",
   "version": "1.0.0",
-  "description": "Rivertowns Custom Creaions backend",
+  "description": "RivertownsCustom backend",
   "main": "server.js",
   "scripts": {
     "dev": "node server.js",

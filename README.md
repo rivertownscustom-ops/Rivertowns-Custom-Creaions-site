@@ -1,4 +1,4 @@
-# Rivertowns Custom Creaions
+# RivertownsCustom
 
 Static storefront for a custom product shop. The first product is a custom mug:
 

@@ -46,7 +46,7 @@ app.use(
 );
 
 app.get("/", (_request, response) => {
-  response.type("text/plain").send("Rivertowns Custom Creations backend is running.");
+  response.type("text/plain").send("RivertownsCustom backend is running.");
 });
 
 app.get("/api/health", (_request, response) => {
@@ -352,7 +352,7 @@ function buildOrderEmailHtml(session, orders) {
 
   return `
     <h1>Thanks for your order!</h1>
-    <p>We received your Rivertowns Custom Creations order.</p>
+    <p>We received your RivertownsCustom order.</p>
     <p><strong>Customer:</strong> ${firstOrder.customer_name}</p>
     <p><strong>Delivery:</strong> ${formatDeliveryOption(firstOrder.delivery_option)}</p>
     ${addressLine}
@@ -366,7 +366,7 @@ function buildOrderEmailText(session, orders) {
   const firstOrder = orders[0];
   const lines = [
     "Thanks for your order!",
-    "We received your Rivertowns Custom Creations order.",
+    "We received your RivertownsCustom order.",
     `Customer: ${firstOrder.customer_name}`,
     `Delivery: ${formatDeliveryOption(firstOrder.delivery_option)}`,
   ];
@@ -429,7 +429,7 @@ async function sendConfirmationEmailForSession(session) {
       from: RESEND_FROM_EMAIL,
       to: [toEmail],
       reply_to: RESEND_REPLY_TO || undefined,
-      subject: "Your Rivertowns Custom Creations order",
+      subject: "Your RivertownsCustom order",
       html: buildOrderEmailHtml(session, orders),
       text: buildOrderEmailText(session, orders),
     }),
