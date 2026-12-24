@@ -4,8 +4,11 @@ const express = require("express");
 const cors = require("cors");
 const Stripe = require("stripe");
 const { createClient } = require("@supabase/supabase-js");
+const { hasNewYorkRegistration, taxOptions, checkoutTotals, saveCheckoutDetails } = require("./checkout-tax");
 
 const PORT = Number(process.env.PORT || 3000);
+// This shop is registered for NY sales tax. Only an explicit rollback disables it.
+const STRIPE_TAX_ENABLED = process.env.STRIPE_TAX_ENABLED !== "false";
 const SLICES_PICKUP_FEE = 1;
 const HOUSE_DELIVERY_FEE = 5;
 const PUBLIC_SITE_URL = process.env.PUBLIC_SITE_URL || "http://localhost:8000";
@@ -50,8 +53,10 @@ app.get("/", (_request, response) => {
 });
 
 app.get("/api/health", (_request, response) => {
+  response.set("Cache-Control", "no-store");
   response.json({
     ok: true,
+    collectAddressInStripe: STRIPE_TAX_ENABLED,
     stripeConfigured: Boolean(stripe),
     supabaseConfigured: Boolean(supabase),
     emailConfigured: Boolean(RESEND_API_KEY && RESEND_FROM_EMAIL),
@@ -103,8 +108,21 @@ app.post(
       return;
     }
 
-    if (event.type === "checkout.session.completed" && supabase) {
+    if (["checkout.session.completed", "checkout.session.async_payment_succeeded"].includes(event.type) && supabase) {
       const session = event.data.object;
+      if (session.payment_status !== "paid") {
+        response.json({ received: true });
+        return;
+      }
+      if (session.metadata?.store_checkout === "rivertowns-tax") {
+        try {
+          await saveCheckoutDetails(supabase, session);
+        } catch (error) {
+          console.error("Could not save checkout totals", error.message);
+          response.status(500).json({ error: "Could not finalize order." });
+          return;
+        }
+      }
       const { data: updatedOrders, error: updateError } = await supabase
         .from("orders")
         .update({
@@ -445,6 +463,23 @@ async function sendConfirmationEmailForSession(session) {
     .eq("stripe_checkout_session_id", session.id);
 }
 
+// Return only monetary amounts to the browser that was redirected from Stripe.
+app.post("/api/checkout-totals", async (request, response) => {
+  response.set("Cache-Control", "no-store");
+  const id = request.body?.sessionId;
+  if (!stripe || typeof id !== "string" || !/^cs_(test|live)_[a-zA-Z0-9]{10,150}$/.test(id)) {
+    return response.sendStatus(400);
+  }
+  try {
+    const session = await stripe.checkout.sessions.retrieve(id);
+    if (session.metadata?.store_checkout !== "rivertowns-tax") return response.sendStatus(404);
+    if (session.payment_status !== "paid") return response.sendStatus(409);
+    response.json(checkoutTotals(session));
+  } catch {
+    response.sendStatus(502);
+  }
+});
+
 app.post("/api/create-checkout-session", async (request, response) => {
   try {
     if (!stripe) {
@@ -468,15 +503,23 @@ app.post("/api/create-checkout-session", async (request, response) => {
       return;
     }
 
-    if (orderDelivery.deliveryOption === "house" && !orderDelivery.address) {
+    if (!STRIPE_TAX_ENABLED && orderDelivery.deliveryOption === "house" && !orderDelivery.address) {
       response.status(400).json({ error: "Delivery address is required." });
       return;
+    }
+
+    if (STRIPE_TAX_ENABLED) {
+      if (!supabase || !process.env.STRIPE_WEBHOOK_SECRET || !(await hasNewYorkRegistration(stripe))) {
+        return response.status(503).json({ error: "Checkout is temporarily unavailable. Please contact the shop." });
+      }
     }
 
     const lineItems = normalizedItems.map((item) => ({
       price_data: {
         currency: "usd",
+        ...(STRIPE_TAX_ENABLED && { tax_behavior: "exclusive" }),
         product_data: {
+          ...(STRIPE_TAX_ENABLED && { tax_code: "txcd_99999999" }),
           name: item.product_name,
           description: item.notes || `${item.product_name} order`,
         },
@@ -487,7 +530,7 @@ app.post("/api/create-checkout-session", async (request, response) => {
 
     const orderDeliveryFeeCents = toCents(orderDelivery.deliveryFee);
 
-    if (orderDeliveryFeeCents > 0) {
+    if (!STRIPE_TAX_ENABLED && orderDeliveryFeeCents > 0) {
       lineItems.push({
         price_data: {
           currency: "usd",
@@ -502,11 +545,14 @@ app.post("/api/create-checkout-session", async (request, response) => {
 
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      integration_identifier: "rivertowns_checkout_jqmtwzbp",
+      ...(STRIPE_TAX_ENABLED && taxOptions(orderDelivery)),
       line_items: lineItems,
-      success_url: `${PUBLIC_SITE_URL}/success.html`,
+      success_url: `${PUBLIC_SITE_URL}/success.html${STRIPE_TAX_ENABLED ? "#session_id={CHECKOUT_SESSION_ID}" : ""}`,
       cancel_url: `${PUBLIC_SITE_URL}/cancel.html`,
       customer_email: firstOrder.contact_info,
       metadata: {
+        ...(STRIPE_TAX_ENABLED && { store_checkout: "rivertowns-tax" }),
         customer_name: firstOrder.customer_name,
         contact_info: firstOrder.contact_info,
       },
@@ -517,13 +563,16 @@ app.post("/api/create-checkout-session", async (request, response) => {
         await persistCheckoutArtifacts(session.id, normalizedItems, items);
       } catch (error) {
         console.error("Supabase order persistence failed", error);
+        if (STRIPE_TAX_ENABLED) {
+          return response.status(503).json({ error: "Could not save your order. Please retry." });
+        }
       }
     }
 
-    response.json({ url: session.url });
+    response.json({ url: session.url, ...(STRIPE_TAX_ENABLED && { sessionId: session.id }) });
   } catch (error) {
-    console.error("Checkout session error", error);
-    response.status(500).json({ error: error.message || "Could not create checkout session." });
+    console.error("Checkout session error", error.type, error.code);
+    response.status(500).json({ error: "Could not create checkout session. Please contact the shop." });
   }
 });
 
