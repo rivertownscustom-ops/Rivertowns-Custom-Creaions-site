@@ -16,7 +16,7 @@ const PRODUCTS = [
     price: 20,
     badge: "Best seller",
     tagline: "12 oz with lid",
-    heroImage: "assets/mug-homepage.png",
+    heroImage: "assets/mug-homepage.png?v=yearbook-1",
     render: "mug",
   },
   {
