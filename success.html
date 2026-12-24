@@ -260,18 +260,45 @@
         return parts.length ? parts.join(' | ') : 'Custom item';
       }
 
-      function renderSummary() {
+      async function renderSummary() {
         const pendingOrder = readPendingOrder();
-        const cart = pendingOrder ? pendingOrder.items : readCart();
         const summary = document.getElementById('orderSummary');
+        const sessionId = new URLSearchParams(location.hash.slice(1)).get('session_id');
+        const matchesOrder = (pendingOrder?.sessionId || null) === sessionId;
+        const cart = matchesOrder ? (pendingOrder?.items || readCart()) : [];
+        let receipt;
+        if (sessionId) {
+          const title = document.querySelector('.hero h1');
+          const lead = document.querySelector('.hero .lead');
+          title.textContent = 'Checking payment';
+          lead.textContent = 'Retrieving your final total from Stripe.';
+          const api = ['localhost', '127.0.0.1'].includes(location.hostname)
+            ? 'http://127.0.0.1:3000' : 'https://rivertowns-custom-creations-backend.onrender.com';
+          try {
+            const response = await fetch(api + '/api/checkout-totals', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId })
+            });
+            if (!response.ok) throw new Error();
+            receipt = await response.json();
+            title.textContent = 'Payment successful';
+            lead.textContent = 'Thanks for supporting our local business. We received your order.';
+          } catch {
+            title.textContent = 'Payment confirmation pending';
+            lead.textContent = 'Refresh to check again before placing another order.';
+            summary.textContent = 'Your final total is not available yet.';
+            return;
+          }
+        }
 
-        if (!cart.length) {
+        if (!cart.length && !receipt) {
           summary.innerHTML = '<p class="empty-note">Your order was completed. A confirmation email will include the full order details.</p>';
           return;
         }
 
-        const subtotal = Number(pendingOrder?.subtotal ?? cart.reduce((sum, item) => sum + itemPrice(item) * itemQuantity(item), 0));
-        const shipping = Number(pendingOrder?.shipping ?? (subtotal > 0 ? SHIPPING_FEE : 0));
+        const subtotal = receipt ? receipt.subtotal / 100 : Number(pendingOrder?.subtotal ?? cart.reduce((sum, item) => sum + itemPrice(item) * itemQuantity(item), 0));
+        const shipping = receipt ? receipt.shipping / 100 : Number(pendingOrder?.shipping ?? (subtotal > 0 ? SHIPPING_FEE : 0));
+        const total = receipt ? receipt.total / 100 : (pendingOrder?.total ?? subtotal + shipping);
         const itemsHtml = cart.map((item) => {
           const qty = itemQuantity(item);
           const unit = itemPrice(item);
@@ -292,13 +319,16 @@
           <div class="items">${itemsHtml}</div>
           <div class="totals">
             <div class="row"><span>Subtotal</span><strong>${formatCurrency(subtotal)}</strong></div>
-            <div class="row"><span>${escapeHtml(pendingOrder?.deliveryLabel || 'Shipping')}</span><strong>${shipping === 0 ? 'Free' : formatCurrency(shipping)}</strong></div>
-            <div class="row total"><span>Total</span><span>${formatCurrency(pendingOrder?.total ?? subtotal + shipping)}</span></div>
+            <div class="row"><span>${escapeHtml((matchesOrder && pendingOrder?.deliveryLabel) || 'Shipping')}</span><strong>${shipping === 0 ? 'Free' : formatCurrency(shipping)}</strong></div>
+            ${receipt ? '<div class="row"><span>Sales tax</span><strong>' + formatCurrency(receipt.tax / 100) + '</strong></div>' : ''}
+            <div class="row total"><span>Total paid</span><span>${formatCurrency(total)}</span></div>
           </div>
         `;
 
-        localStorage.removeItem('rt_pending_order');
-        localStorage.removeItem('rt_cart');
+        if (matchesOrder) {
+          localStorage.removeItem('rt_pending_order');
+          localStorage.removeItem('rt_cart');
+        }
       }
 
       renderSummary();

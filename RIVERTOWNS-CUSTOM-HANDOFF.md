@@ -11,7 +11,7 @@ Use this document as persistent context for a new Codex or ChatGPT account. The 
 - The homepage describes it as a **youth-led local shop** making personalized mugs, wooden photo products, magnets, and gifts.
 - Products are made using UV printing. Current customer-facing fulfillment promise is that an order should arrive within about two weeks.
 - The likely practical business category is a small direct-to-consumer custom-products/e-commerce business. Do not assume a legal entity type; confirm whether it is a sole proprietorship, LLC, or another structure before giving legal or tax setup instructions.
-- Sales-tax setup has been discussed but is not implemented in the checked-in code. Before selling broadly, confirm New York registration and configure Stripe Tax or equivalent with professional tax guidance.
+- Stripe Tax is on by default. The shop confirmed its New York Certificate of Authority and its active state sales tax registration was verified in Stripe.
 
 ## Repository and hosting
 
@@ -127,7 +127,7 @@ Mobile/iPhone behavior has been the main design focus. The user prefers direct v
 - Cart data is stored in `localStorage` under `rt_cart`.
 - The pending success-page summary is stored under `rt_pending_order`.
 - Cart items preserve product ID, name, quantity, unit price, artwork/name, and display metadata.
-- The checkout form collects email, first/last name, delivery option, and address when house delivery is selected.
+- The checkout form collects email, first/last name and delivery option. Stripe collects the address in tax mode. Otherwise the shop form collects it for house delivery.
 
 ## Delivery and checkout rules
 
@@ -135,7 +135,7 @@ Mobile/iPhone behavior has been the main design focus. The user prefers direct v
 - House delivery fee: **$5**.
 - Backend also recognizes “Delivery in person by Eli” and “Delivery in person by Zev,” both free, although these may not currently be shown in the frontend select.
 - A legacy Slices pickup constant/formatter still exists in parts of the backend, but the active normalization currently maps unknown options to house delivery. Review before reintroducing pickup.
-- Address is required for house delivery.
+- Address is required for house delivery and is collected by Stripe when tax is enabled.
 - Stripe Checkout runs in one-time payment mode.
 - Success URL: `${PUBLIC_SITE_URL}/success.html`.
 - Cancel URL: `${PUBLIC_SITE_URL}/cancel.html`.
@@ -231,7 +231,7 @@ Previously removed FAQ entries should not be restored without asking:
 - The active backend bucket default (`mug-images`) differs from the legacy monitor bucket (`mug images`). Confirm the real Supabase bucket.
 - The Express server contains older Resend confirmation helpers that are not called by the current webhook path; the Supabase Edge Function is the active notification system.
 - The trust section still says most orders are ready within 48 hours, while customer order messages promise delivery within two weeks. Decide whether both promises are accurate.
-- Checkout does not currently calculate or collect sales tax.
+- The backend defaults to Stripe Tax and requires Tax read access, an active New York registration and webhook delivery for checkout.session.completed and checkout.session.async_payment_succeeded. STRIPE_TAX_ENABLED=false disables tax for testing the legacy flow. Stripe collects the US delivery address and computes tax on physical goods and shipping. The signed payment webhook saves the final address and adds tax once to the first order row. The order-summary function displays the tax breakdown. Filing and payment to the state are separate.
 - CORS is currently permissive (`origin: true`). Restrict it to trusted production/local origins if practical.
 - Product notes exist in backend/database/message templates, but the current checkout payload sends `notes: null`; there is no active customer notes field in the customizer.
 - There is an unrelated untracked directory named ` Rivertowns-Custom-Creaions-site/` (leading space) in the local worktree. Do not delete or modify it without explicit permission.

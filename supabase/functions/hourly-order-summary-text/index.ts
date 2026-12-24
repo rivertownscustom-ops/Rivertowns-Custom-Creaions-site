@@ -6,6 +6,7 @@ type OrderRow = {
   contact_info: string;
   quantity: number;
   delivery_option: string;
+  delivery_fee: number;
   total_amount: number;
   address: string | null;
   notes: string | null;
@@ -176,6 +177,13 @@ function groupOrdersBySession(orders: OrderRow[]) {
   return grouped;
 }
 
+// Checkout stores the full tax and delivery charge once on the first item.
+function appendSalesTax(lines: string[], firstOrder: OrderRow) {
+  if (firstOrder.unit_price == null) return;
+  const tax = firstOrder.total_amount - firstOrder.unit_price * firstOrder.quantity - firstOrder.delivery_fee;
+  if (tax > 0) lines.push(`Sales tax: ${formatCurrencyFromCents(tax)}`);
+}
+
 function buildInternalMessage(sessionId: string, orders: OrderRow[]) {
   const firstOrder = orders[0];
   const totalPaid = orders.reduce(
@@ -196,6 +204,7 @@ function buildInternalMessage(sessionId: string, orders: OrderRow[]) {
     lines.push(`Address: ${firstOrder.address}`);
   }
 
+  appendSalesTax(lines, firstOrder);
   lines.push(`Total: ${formatCurrencyFromCents(totalPaid)}`);
   lines.push(`Stripe session: ${sessionId}`);
   lines.push(`Paid status: ${firstOrder.payment_status}`);
@@ -254,6 +263,7 @@ function buildCustomerMessage(orders: OrderRow[]) {
     lines.push(`Address: ${firstOrder.address}`);
   }
 
+  appendSalesTax(lines, firstOrder);
   lines.push(`Total paid: ${formatCurrencyFromCents(totalPaid)}`);
   lines.push("");
 
@@ -351,7 +361,7 @@ async function fetchPaidOrdersForPreviousHour() {
   const { data, error } = await supabase
     .from("orders")
     .select(
-      "id,customer_name,contact_info,quantity,delivery_option,total_amount,address,notes,payment_status,stripe_checkout_session_id,created_at,image_public_url,product_name,unit_price",
+      "id,customer_name,contact_info,quantity,delivery_option,delivery_fee,total_amount,address,notes,payment_status,stripe_checkout_session_id,created_at,image_public_url,product_name,unit_price",
     )
     .eq("payment_status", "paid")
     .gte("created_at", previousHourStart.toISOString())
@@ -388,7 +398,7 @@ async function fetchPaidOrdersForSession(sessionId: string) {
   const { data, error } = await supabase
     .from("orders")
     .select(
-      "id,customer_name,contact_info,quantity,delivery_option,total_amount,address,notes,payment_status,stripe_checkout_session_id,created_at,image_public_url,product_name,unit_price",
+      "id,customer_name,contact_info,quantity,delivery_option,delivery_fee,total_amount,address,notes,payment_status,stripe_checkout_session_id,created_at,image_public_url,product_name,unit_price",
     )
     .eq("payment_status", "paid")
     .eq("stripe_checkout_session_id", sessionId)
